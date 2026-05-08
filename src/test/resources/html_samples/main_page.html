@@ -1,0 +1,483 @@
+<!--
+    Я не люблю жс. Я слишком стар для этого дерьма.
+    Ну, не знаю, не перевариваю я динамическую типизацию.
+    Меня дедушка не так воспитал. Мне нравится когда все типы определены.
+    Ну да ладно.
+
+    Игра была создана только благодаря тому, что я могу быстро дойти до пика Балмера.
+    Если Вы фанат чистокода - не смотрите дальше.
+    Да простит меня дядюшка Боб.
+-->
+<!DOCTYPE html>
+<html lang="ru"><head>
+    <meta charset="UTF-8">
+    <title>Сиашип баттле</title>
+    <link href="/fonts/fonts.css" rel="stylesheet">
+    <link href="/css/common.css" rel="stylesheet">
+    <link href="/css/field.css" rel="stylesheet">
+    <link href="/css/lobby.css" rel="stylesheet">
+    <script src="/js/game.js"></script>
+    <script src="/js/field.js"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/aud.js"></script>
+
+    <script>
+        const sounds = new Sounds();
+        let playerMatrix;
+        let playerField;
+
+        function addRowToTable(tableId, top, gameId, createTime, gameType, players, gameStatus) {
+            const tbodyRef = document.getElementById(tableId).getElementsByTagName('tbody')[0];
+            const newRow = tbodyRef.insertRow(top ? 0 : -1);
+            newRow.id = gameId;
+            fillRow(newRow, gameId, createTime, gameType, players, gameStatus);
+        }
+
+        function fillRow(row, gameId, createTime, gameType, players, gameStatus) {
+            const timeCell = row.insertCell();
+            timeCell.style = "text-align: center;"
+            timeCell.appendChild(document.createTextNode(createTime));
+            row.appendChild(timeCell);
+
+            const typeCell = row.insertCell();
+            typeCell.style = "text-align: center;"
+            typeCell.appendChild(document.createTextNode(gameType));
+            row.appendChild(typeCell);
+
+            const playersCell = row.insertCell();
+            playersCell.style = "text-align: center;"
+            playersCell.appendChild(document.createTextNode(players));
+            row.appendChild(playersCell);
+
+            const watchCell = row.insertCell();
+            watchCell.style.textAlign = '-webkit-center';
+            const watchDiv = document.createElement('div');
+            watchDiv.className = 'btnView';
+            watchDiv.onclick = function () {
+                window.location.replace('/games/' + gameId + '/view');
+            };
+            watchCell.appendChild(watchDiv);
+            row.appendChild(watchCell);
+
+            if (gameStatus === 'WAITING') {
+                const joinCell = row.insertCell();
+                joinCell.style.textAlign = '-webkit-center';
+                const joinDiv = document.createElement('div');
+                joinDiv.className = 'btnJoin';
+                joinDiv.onclick = function () {
+                    window.location.replace('/games/' + gameId + '/join');
+                };
+                joinCell.appendChild(joinDiv);
+                row.appendChild(joinCell);
+            }
+        }
+
+        function modifyRow(gameId, createTime, gameType, players, gameStatus) {
+            const row = document.getElementById(gameId);
+            while (row.firstChild) {
+                row.removeChild(row.lastChild);
+            }
+            fillRow(row, gameId, createTime, gameType, players, gameStatus);
+        }
+
+        function removeRow(gameId) {
+            const e = document.getElementById(gameId)
+            if (e) {
+                e.parentElement.removeChild(e);
+            }
+        }
+
+        function clearTable(tableId) {
+            const tbodyRef = document.getElementById(tableId).getElementsByTagName('tbody')[0];
+            const new_tbody = document.createElement('tbody');
+            tbodyRef.parentNode.replaceChild(new_tbody, tbodyRef);
+        }
+
+        function newGame() {
+            const selectedConfig = document.getElementById('gameConf').value;
+
+            fetch("/games", {
+                method: "POST",
+                body: JSON.stringify({
+                    field: JSON.stringify(playerMatrix.getMatrix()),
+                    config: selectedConfig
+                }),
+                headers: {
+                    "Content-Type": "application/json",
+                },
+            }).then(async (response) => {
+                if (response.status === 200) {
+                    const gameId = await response.text();
+                    window.location.replace("/games/" + gameId);
+                } else if (response.status === 400) {
+                    alert('Расстановка флота не удовлетворяет конфигу. Похоже ты хитрюга)');
+                } else {
+                    alert("Небольшие технические чоколадки. Попробуйте создать игру заново" + response);
+                }
+            }).catch((error) => {
+                alert("Небольшие технические чоколадки. " + error);
+            });
+        }
+
+        function resetGame() {
+            const selectedConfig = document.getElementById('gameConf').value;
+            const config = JSON.parse(document.getElementById('gameConfig_' + selectedConfig).value);
+
+            playerMatrix = new Matrix(parseInt(config.fieldSize), config.ships, new PositionConfig(config.bordersAllowed, config.cornersAllowed));
+            playerField = new Field(parseInt(config.fieldSize), '33px');
+            playerField.drawField(document.getElementById('battlefieldWrapper'));
+
+            document.getElementById('btnNewGame').disabled = true;
+            document.getElementById('btnNewGame').innerText = 'Расставьте корабли';
+
+            document.getElementById('conf1Title').innerText = document.getElementById('gameConf').options[document.getElementById('gameConf').selectedIndex].text + ':';
+            if(selectedConfig === 'd3bcaefb-a319-4264-894a-725e98449c97') {
+                document.getElementById('conf1DescCommon').innerHTML = `<ul>
+        <li>Корабли не касаются друг друга.</li>
+        <li>Время на игру: 5 мин.</li>
+        <li>Размер поля: 5х5.</li>
+    </ul>`;
+                document.getElementById('conf1DescShips').innerHTML = `<ul>
+        <li>Однопалубный: 2 шт.</li>
+        <li>Двухпалубный: 1 шт.</li>
+        <li>Трёхпалубный: 1 шт.</li>
+    </ul>`;
+            }
+            if(selectedConfig === '60d86085-2200-47d7-a2a7-eba88cbdd237') {
+                document.getElementById('conf1DescCommon').innerHTML = `<ul>
+        <li>Корабли не касаются друг друга.</li>
+        <li>Время на игру: 10 мин.</li>
+        <li>Размер поля: 10х10.</li>
+    </ul>`;
+                document.getElementById('conf1DescShips').innerHTML = `<ul>
+        <li>Однопалубный: 4 шт.</li>
+        <li>Двухпалубный: 2 шт.</li>
+        <li>Трёхпалубный: 1 шт.</li>
+        <li>Четырёхпалубный: 1 шт.</li>
+    </ul>`;
+            }
+        }
+
+        // Ваще в тупую расстанавливаем.
+        // Прям как оценки требований делаем кароче.
+        function randomFill() {
+            sounds.playItsGettingBoring();
+            resetGame();
+
+            if (document.getElementById('gameConf').value === 'd3bcaefb-a319-4264-894a-725e98449c97') {
+                const direction = random(2) ? 'horizontal' : 'vertical';
+                const x = random(playerMatrix.getSize());
+                const y = random(playerMatrix.getSize());
+                if (playerMatrix.canPlaceShip(1, x, y, direction)) {
+                    playerMatrix.placeShip(1, x, y, direction);
+                    playerField.drawShip(1, x, y, direction);
+                }
+
+                return;
+            }
+
+            const sortedDeckCount = Array.from(playerMatrix.getShipConfig().keys()).sort().reverse();
+
+            let resetCount = 1989;
+            while (!playerMatrix.isFull() || resetCount < 0) {
+                resetGame();
+                resetCount = resetCount - 1;
+
+                for (let deckCount of sortedDeckCount) {
+                    if (!playerMatrix.hasFreeCells(deckCount)) {
+                        break;
+                    }
+
+                    for (let i = 0; i < playerMatrix.getShipConfig().get(deckCount); i++) {
+                        let placed = false;
+                        let retryCount = 42; // Ага ага, это магия!!!
+                        while (!placed && retryCount > 0) {
+                            const direction = random(2) ? 'horizontal' : 'vertical';
+                            const x = random(playerMatrix.getSize());
+                            const y = random(playerMatrix.getSize());
+                            if (playerMatrix.canPlaceShip(deckCount, x, y, direction)) {
+                                playerMatrix.placeShip(deckCount, x, y, direction);
+                                playerField.drawShip(deckCount, x, y, direction);
+                                placed = true;
+                            }
+                            retryCount--;
+                        }
+                    }
+                }
+
+                if (playerMatrix.isFull()) {
+                    document.getElementById('btnNewGame').disabled = false;
+                    document.getElementById('btnNewGame').innerText = 'На абордаж!';
+                    return;
+                }
+            }
+        }
+
+        let markedBlocks = [];
+        let drawingShip = 0;
+        document.addEventListener('mousedown', function (e) {
+            if (playerField.isEmptyFieldBlock(e.target)) {
+                const block = playerField.getBlock(e.target);
+                markedBlocks.push(block);
+                block.mark()
+                drawingShip = 1;
+            }
+        }, false);
+
+        document.addEventListener("mouseover", function (e) {
+            if (drawingShip && playerField.isEmptyFieldBlock(e.target)) {
+                const block = playerField.getBlock(e.target);
+                if (!markedBlocks.includes(block)) {
+                    markedBlocks.push(block);
+                    block.mark();
+                }
+            }
+        });
+
+        document.addEventListener('mouseup', function (e) {
+            if (drawingShip && playerField.isEmptyFieldBlock(e.target)) {
+                const startBlock = markedBlocks[0];
+                const endBlock = playerField.getBlock(e.target);
+                if (!endBlock.isOneRow(startBlock) && !endBlock.isOneColumn(startBlock)) {
+                    for (const block of markedBlocks) {
+                        block.restore();
+                    }
+                    markedBlocks = [];
+                    return;
+                }
+
+                const deckCount = endBlock.getLength(startBlock);
+                const direction = endBlock.isOneRow(startBlock) ? 'horizontal' : 'vertical';
+                const computedStartBlock = endBlock.getStartBlock(startBlock);
+                if(document.getElementById('gameConf').value === '60d86085-2200-47d7-a2a7-eba88cbdd237') {
+                    if (playerMatrix.fakeCanPlaceShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)) {
+                        playerMatrix.placeShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction);
+                        playerField.drawShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)
+                    } else {
+                        sounds.playIDontLikeAnythingAtAll();
+                        for (const block of markedBlocks) {
+                            block.restore();
+                        }
+                    }
+                } else {
+                    if (playerMatrix.canPlaceShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)) {
+                        playerMatrix.placeShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction);
+                        playerField.drawShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)
+                    } else {
+                        sounds.playIDontLikeAnythingAtAll();
+                        for (const block of markedBlocks) {
+                            block.restore();
+                        }
+                    }
+                }
+
+
+                markedBlocks = [];
+            } else {
+                for (const block of markedBlocks) {
+                    block.restore();
+                }
+                markedBlocks = [];
+            }
+
+            if (playerMatrix.isFull()) {
+                document.getElementById('btnNewGame').disabled = false;
+                document.getElementById('btnNewGame').innerText = 'На абордаж!';
+            }
+
+            drawingShip = 0;
+        }, false);
+
+        function showHelp(e) {
+            if(e === 'helpModal') {
+                sounds.playWhereIsTheMap();
+            }
+            document.getElementById('gameWrapper').style.filter = 'grayscale(1)';
+            document.getElementById(e).style.display = 'flex';
+            document.getElementById(e).style.visibility = 'visible';
+        }
+
+        function hideHelp(e) {
+            document.getElementById('gameWrapper').style.filter = 'grayscale(0)';
+            document.getElementById(e).style.display = 'none';
+            document.getElementById(e).style.visibility = 'hidden';
+        }
+
+        function connect() {
+            let socket = new WebSocket("ws://" + location.host + "/lobby/games");
+            socket.onmessage = function (m) {
+                const cmd = JSON.parse(m.data);
+
+                if (Array.isArray(cmd)) {
+                    // Я буду удалять сейчас все игры!
+                    clearTable('gamesTable');
+
+                    // Я буду устанавливать сейчас все игры!
+                    for (let i = 0; i < cmd.length; i++) {
+                        if (cmd[i].status === 'PLAYING') {
+                            modifyRow(cmd[i].id, cmd[i].createTime, cmd[i].configName, cmd[i].players, cmd[i].status);
+                        }
+                        if (cmd[i].status === 'WAITING') {
+                            addRowToTable('gamesTable', true, cmd[i].id, cmd[i].createTime, cmd[i].configName, cmd[i].players, cmd[i].status)
+                        }
+                    }
+                }
+
+                if (cmd.type === 'GAME_CHANGED') {
+                    if (cmd.status === 'PLAYING') {
+                        modifyRow(cmd.id, cmd.createTime, cmd.configName, cmd.players, cmd.status);
+                    }
+                    if (cmd.status === 'FINISHED' || cmd.status === 'FAILED') {
+                        removeRow(cmd.id);
+                    }
+                    if (cmd.status === 'WAITING') {
+                        addRowToTable('gamesTable', true, cmd.id, cmd.createTime, cmd.configName, cmd.players, cmd.status)
+                    }
+                }
+            };
+
+            socket.onerror = function () {
+                socket.close();
+            };
+
+            socket.onclose = function () {
+                setTimeout(function () {
+                    connect();
+                }, 2000);
+            };
+        }
+
+        window.onload = function () {
+            connect();
+            // Установка настроек игры по умолчанию
+            const sGameConf = document.getElementById('gameConf');
+            sGameConf.value = sGameConf.firstElementChild.value;
+            sGameConf.dispatchEvent(new Event('change'));
+        };
+    </script></head>
+
+
+<body>
+<div id="lobbyWrapper">
+    <div id="headerWrapper">
+        <img src="/img/octopussy.png">
+    </div>
+    <div id="logoCr">
+        <img src="/img/anchor.png">
+        <form action="/logout" method="post">
+            <button type="submit" class="standardBtn">Выйти</button>
+        </form>
+    </div>
+    <div id="leftWrapper"></div>
+    <div id="centerWrapper">
+        <div id="gameWrapper">
+            <div id="title">
+                <span class="bigTitle">Семь футов под килем, <span class="orange">PavelPirato</span></span>
+            </div>
+            <div id="newGameWrapper">
+                <div id="gameConfig">
+                    <div id="gameConfigTitle"><span class="midTitle"><span class="orange">С</span>оздай игру и жди,<br><br>пока к ней кто-то присоединится или...</span></div>
+                    <div id="gameTypeLabel"><label for="gameConf">Место битвы</label></div>
+                    <div id="gameTypeConf"><select id="gameConf" name="conf" onchange="resetGame()">
+                        <option value="d3bcaefb-a319-4264-894a-725e98449c97">Прибрежные воды</option>
+                        <option value="60d86085-2200-47d7-a2a7-eba88cbdd237">Неизведанные глубины</option>
+                    </select>
+                        <input type="hidden" id="gameConfig_d3bcaefb-a319-4264-894a-725e98449c97" value="{&quot;fieldSize&quot;:5,&quot;bordersAllowed&quot;:true,&quot;cornersAllowed&quot;:false,&quot;ships&quot;:&quot;1x2;2x1;3x1&quot;}">
+                        <input type="hidden" id="gameConfig_60d86085-2200-47d7-a2a7-eba88cbdd237" value="{&quot;fieldSize&quot;:10,&quot;bordersAllowed&quot;:true,&quot;cornersAllowed&quot;:false,&quot;ships&quot;:&quot;1x4;2x2;3x1;4x1&quot;}">
+                    </div>
+                    <div id="gameTypeHelp">
+                        <span id="conf1Title">Прибрежные воды:</span>
+                        <span id="conf1DescCommon"><ul>
+    <li>Корабли не касаются друг друга.</li>
+    <li>Время на игру: 5 мин.</li>
+    <li>Размер поля: 5х5.</li>
+</ul></span>
+                        <span id="conf1DescShips"><ul>
+    <li>Однопалубный: 2 шт.</li>
+    <li>Двухпалубный: 1 шт.</li>
+    <li>Трёхпалубный: 1 шт.</li>
+</ul></span>
+                    </div>
+                    <div id="battlefieldLabel"><label>Расстановка кораблей</label></div>
+                    <div id="battlefieldWrapper">
+                        <div id="bla|battlefield" class="bla|battlefield" style="display: grid; grid-template-columns: repeat(6, 33px); grid-template-rows: repeat(6, 33px); gap: 2px;"><div id="bla|dx_1" class="desc" style="grid-area: 2 / 1;">а</div><div id="bla|dy_1" class="desc" style="grid-area: 1 / 2;">1</div><div id="bla|dx_2" class="desc" style="grid-area: 3 / 1;">б</div><div id="bla|dy_2" class="desc" style="grid-area: 1 / 3;">2</div><div id="bla|dx_3" class="desc" style="grid-area: 4 / 1;">в</div><div id="bla|dy_3" class="desc" style="grid-area: 1 / 4;">3</div><div id="bla|dx_4" class="desc" style="grid-area: 5 / 1;">г</div><div id="bla|dy_4" class="desc" style="grid-area: 1 / 5;">4</div><div id="bla|dx_5" class="desc" style="grid-area: 6 / 1;">д</div><div id="bla|dy_5" class="desc" style="grid-area: 1 / 6;">5</div><div id="bla|b_0_0" class="block" style="grid-area: 2 / 2 / 2 / 2;"></div><div id="bla|b_0_1" class="block" style="grid-area: 2 / 3 / 2 / 3;"></div><div id="bla|b_0_2" class="block" style="grid-area: 2 / 4 / 2 / 4;"></div><div id="bla|b_0_3" class="block" style="grid-area: 2 / 5 / 2 / 5;"></div><div id="bla|b_0_4" class="block" style="grid-area: 2 / 6 / 2 / 6;"></div><div id="bla|b_1_0" class="block" style="grid-area: 3 / 2 / 3 / 2;"></div><div id="bla|b_1_1" class="block" style="grid-area: 3 / 3 / 3 / 3;"></div><div id="bla|b_1_2" class="block" style="grid-area: 3 / 4 / 3 / 4;"></div><div id="bla|b_1_3" class="block" style="grid-area: 3 / 5 / 3 / 5;"></div><div id="bla|b_1_4" class="block" style="grid-area: 3 / 6 / 3 / 6;"></div><div id="bla|b_2_0" class="block" style="grid-area: 4 / 2 / 4 / 2;"></div><div id="bla|b_2_1" class="block" style="grid-area: 4 / 3 / 4 / 3;"></div><div id="bla|b_2_2" class="block" style="grid-area: 4 / 4 / 4 / 4;"></div><div id="bla|b_2_3" class="block" style="grid-area: 4 / 5 / 4 / 5;"></div><div id="bla|b_2_4" class="block" style="grid-area: 4 / 6 / 4 / 6;"></div><div id="bla|b_3_0" class="block" style="grid-area: 5 / 2 / 5 / 2;"></div><div id="bla|b_3_1" class="block" style="grid-area: 5 / 3 / 5 / 3;"></div><div id="bla|b_3_2" class="block" style="grid-area: 5 / 4 / 5 / 4;"></div><div id="bla|b_3_3" class="block" style="grid-area: 5 / 5 / 5 / 5;"></div><div id="bla|b_3_4" class="block" style="grid-area: 5 / 6 / 5 / 6;"></div><div id="bla|b_4_0" class="block" style="grid-area: 6 / 2 / 6 / 2;"></div><div id="bla|b_4_1" class="block" style="grid-area: 6 / 3 / 6 / 3;"></div><div id="bla|b_4_2" class="block" style="grid-area: 6 / 4 / 6 / 4;"></div><div id="bla|b_4_3" class="block" style="grid-area: 6 / 5 / 6 / 5;"></div><div id="bla|b_4_4" class="block" style="grid-area: 6 / 6 / 6 / 6;"></div></div></div>
+                    <div id="battlefieldButtons">
+                        <div id="btnReset" class="btnReset" onclick="resetGame()"></div>
+                        <div id="btnFill" class="btnRandom" onclick="randomFill()"></div>
+                    </div>
+                    <div id="configButtons">
+                        <button id="btnNewGame" class="standardBtn" disabled="" onmousedown="newGame()">Расставьте корабли</button>
+                    </div>
+                </div>
+            </div>
+            <div id="waitingGamesWrapper">
+                <span class="midTitle"><span class="orange">П</span>рисоединись к текущей игре<br><br>и стремись к победе!</span>
+                <table id="gamesTable" style="width: 100%">
+                    <thead>
+                    <tr>
+                        <th>Создана</th>
+                        <th>Тип</th>
+                        <th>Игроки</th>
+                        <th>Посмотреть</th>
+                        <th>Присоединиться</th>
+                    </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <span style="font-size: medium;display: flex;justify-content: center;">Если не знакомы с правилами игры, почитайте <span style="font-style: italic;text-decoration: underline; cursor: pointer" onclick="showHelp('helpModal')"><span class="orange">справку</span>.</span></span>
+        </div>
+    </div>
+    <div id="rightWrapper"></div>
+    <div id="bottomWrapper">
+        <img src="/img/lighthouse.png">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/ship.png">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/shark.png">
+    </div>
+    <div id="helpModal" class="modal-window">
+        <div id="help">
+            <span class="bigTitle"><span class="orange">П</span>равила игры</span>
+            <div>
+                <ol>
+                    <li>Выбираем предустановленные настройки:</li>
+                    <ul>
+                        <li>Прибрежные воды – поле 5*5, корабли не касаются друг друга, даже углами. Время на игру - 5 минут. Флот: 2 однопалубника, 1 двухпалубник, 1 трёхпалубник</li>
+                        <li>Неизведанные глубины - поле 10х10, корабли не касаются друг друга, даже углами. Время на игру - 10 минут. Флот: 1 четырёхпалубник, 1 трёхпалубник, 2 двухпалубника, 4 однопалубника</li>
+                    </ul>
+                    <li>Расставляем корабли:</li>
+                    <ul>
+                        <li>самостоятельная расстановка - для этого достаточно нажать на поле и протащить курсор на нужное число палуб.
+                            Если выбранное место удовлетворяет правилам игры, корабль сразу отобразится.
+                            Обратите внимание, в мобильной версии ручная расстановка кораблей не работает</li>
+                        <li>расстановка в случайном порядке - для этого достаточно нажать кнопку <img class="btnRandom">, и на поле сразу появится флот.
+                            Если алгоритм не расставил корабли, кнопку следует нажать ещё раз</li>
+                        <li>очистка поля осуществляется кнопкой <img class="btnReset"></li>
+                        <img src="/img/placeExample.gif">
+                    </ul>
+                    <li>После расстановки кораблей кнопка «На абордаж!» становится активной, она и создаёт новую игру</li>
+                    <li>После создания игра появится в списке текущих игр (таблица «Текущие игры» под настройками), и любой игрок сможет присоединиться к ней</li>
+                    <li>Для присоединения к игре надо нажать кнопку <img class="btnJoin">, расставить корабли в соответствии с настройками игры и
+                        также нажать кнопку «На абордаж!»</li>
+                    <li>Присоединиться к игре в качестве наблюдателя можно по кнопке <img class="btnView"></li>
+                    <li>Вначале игра находится в режиме ожидания соперника. После присоединения соперника заголовок сменится, и под ним будет указано имя атакующего</li>
+                    <li>Таймер запускается как только будет сделан первый ход</li>
+                    <img src="/img/waitingExample.gif">
+                    <li>После окончания игры проигравшему сопернику будет показана расстановка кораблей противника</li>
+                    <li>При выходе игрока из игры победа автоматически присваивается его противнику</li>
+                    <li>Если время игры вышло, побеждает игрок с наибольшим количеством попаданий</li>
+                </ol>
+            </div>
+            <button id="toLobby" class="standardBtn" onclick="hideHelp('helpModal')">скрыть справку</button>
+        </div>
+    </div>
+    <div id="gameTypeHelpModal" class="modal-window" style="line-height: normal;font-size: 14px;position: relative;width: 500px; height: 250px;top: -700px;left: -550px;display: none">
+        <button id="toLobby" class="standardBtn" onclick="hideHelp('gameTypeHelpModal')">скрыть</button>
+    </div>
+</div>
+
+
+</body></html>

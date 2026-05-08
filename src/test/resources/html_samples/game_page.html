@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <link href="/fonts/fonts.css" rel="stylesheet">
+    <link href="/css/common.css" rel="stylesheet">
+    <link href="/css/game.css" rel="stylesheet">
+    <link href="/css/field.css" rel="stylesheet">
+    <script src="/js/common.js"></script>
+    <script src="/js/field.js"></script>
+    <script src="/js/aud.js"></script>
+
+    <title>Сиашип баттле</title>
+</head>
+<script>
+    const sounds = new Sounds();
+    const myShips = JSON.parse('[[1,0,2,0,1],[0,0,2,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,3,3,3,0]]');
+    let blockSize = '33px';
+    let myFieldBlocks = new Field(myShips.length, blockSize, 'my', false);
+    let enemyFieldBlocks = new Field(myShips.length, blockSize, 'en');
+    let currentTurn;
+    let enemyName;
+    let isGameFinished;
+
+    function clickListener(e) {
+        if (whoami() === currentTurn && enemyFieldBlocks.isFieldBlock(e.target)) {
+            const block = enemyFieldBlocks.getBlock(e.target);
+            if (!block.wasFired()) {
+                fire(block.getX(), block.getY());
+            }
+        }
+    }
+
+    function whoami() {
+        return 'PavelPirato';
+    }
+
+    function sendCommand(type, payload) {
+        const command = { };
+        command.type = type;
+        if (payload) {
+            Object.keys(payload).forEach(function (key) {
+                command[key] = payload[key];
+            });
+        }
+        socket.send(JSON.stringify(command));
+    }
+
+    function cmdJoined() {
+        sendCommand('JOINED_GAME', { playerName: whoami() });
+    }
+
+    function setTurn(turn, additionalText, size = 'xx-large') {
+        const turnSpan = document.getElementById('turnSpan');
+        turnSpan.innerHTML = turn;
+        turnSpan.style.fontSize = size;
+
+        if (additionalText) {
+            const addText = document.getElementById('titleSpanAdditional');
+            addText.innerHTML = turn;
+            turnSpan.innerHTML = additionalText;
+            turnSpan.className = 'bigTitleBlink';
+        }
+    }
+
+    function chatMessage(playerName, m) {
+        const chatLog = document.getElementById('chatLog');
+        if (playerName) {
+            chatLog.innerHTML = playerName + '> ' + m + '\n' + chatLog.innerHTML;
+        } else {
+            chatLog.innerHTML = m + '\n' + chatLog.innerHTML;
+        }
+    }
+
+    function sendToChat() {
+        const message = document.getElementById('chatInput').value;
+        if(message) {
+            sendCommand('CHAT_MESSAGE', { message: message });
+            document.getElementById('chatInput').value = null;
+        }
+    }
+
+    function playerJoined(playerName, ships) {
+        chatMessage(playerName, 'Присоединился');
+        drawStats(document.getElementById('myStats'), ships, 'ship');
+        drawStats(document.getElementById('enemyStats'), ships, 'enemyShip');
+    }
+
+    function updateTitle(str) {
+        const titleSpan = document.getElementById('titleSpan');
+        titleSpan.innerHTML = str;
+    }
+
+    function gameStarted(turn, player1, player2) {
+        chatMessage('', 'Ход за ' + turn + '\n');
+        chatMessage('', 'Игра началась!');
+        sounds.playRandomStart();
+        currentTurn = turn;
+        setTurn('Ход:  <span class="orange">' + currentTurn + '</span>');
+        if (whoami() === player1) {
+            document.getElementById('enemyTitleSpan').innerText = player2;
+            updateTitle('БИТВА ' + whoami() + ' <span class="orange">vs</span> ' + player2);
+        } else {
+            document.getElementById('enemyTitleSpan').innerText = player1;
+            updateTitle('БИТВА ' + whoami() + ' <span class="orange">vs</span> ' + player1);
+        }
+
+        document.addEventListener('mousedown', clickListener);
+    }
+
+    function gameFinished(winner, opponentField, matrix) {
+        clearInterval(intervalId);
+        isGameFinished = true;
+        if (!winner) {
+            setTurn('НУУУ... НИЧЬЯ. ВРЕМЯ ВЫШЛО. НУЖНО ПЕРЕИГРЫВАТЬ...', 'xxx-large');
+            chatMessage('', 'ОПА, ВРЕМЯ ВЫШЛО. НИЧЬЯ ПОЛУЧАЕТСЯ');
+        } else if (whoami() === winner) {
+            if (isRcrPlayer(winner)) {
+                chatMessage('', 'Поздравляем с победой! КРаБР отправляется в ' + winner + '!');
+                setTurn('Поздравляем с победой!', 'КР<span class="midTitle">А</span>БР отправляется в ' + winner + '!', 'xxx-large');
+            } else {
+                chatMessage('', 'УРА-А-А, ' + winner + ' ПОБЕЖДАЕТ!!!');
+                setTurn('УРА! Поздравляем с победой', '', 'xxx-large');
+            }
+            sounds.playRandomFinish();
+        } else {
+            if (isRcrPlayer(winner)) {
+                chatMessage('', 'Поздравляем с победой! КРаБР отправляется в ' + winner + '!');
+                setTurn('Поздравляем с победой!', 'КР<span class="midTitle">А</span>БР отправляется в ' + winner + '!', 'xxx-large');
+                sounds.playRandomFinish();
+            } else {
+                chatMessage('', 'Победил(а) ' + winner + '! Поздравляем!');
+                setTurn('Победил(а) <span class="orange">' + winner + '</span>! Поздравляем! Попытаете счастья еще раз?', '', 'xxx-large');
+                sounds.playRandomFail();
+            }
+        }
+
+        if (whoami() !== winner) {
+            enemyFieldBlocks = new Field(myShips.length, '33px', 'en');
+            enemyFieldBlocks.drawField(document.getElementById('enemyField'));
+            enemyFieldBlocks.drawShips(JSON.parse(opponentField), 'enemyShip');
+            enemyFieldBlocks.layoutBattlefield(matrix);
+        }
+        document.removeEventListener('click', clickListener);
+    }
+
+    function playerLeaved(leavedPlayer) {
+        chatMessage('', leavedPlayer + ' БЕЖАЛ ПОДЖАВ ХВОСТ!');
+        document.removeEventListener('click', clickListener);
+    }
+
+    function leaveGame() {
+        window.location.replace('/lobby/');
+    }
+
+    function drawStats(div, stats, shipClass) {
+        const statsTitle = (shipClass === 'ship') ? document.getElementById('myStatsTitleSpan'): document.getElementById('enemyStatsTitleSpan');
+        statsTitle.innerText = (shipClass === 'ship') ? 'Ваш флот': 'Флот противника';
+
+        for (let i = 0; i < div.children.length; i++) {
+            div.removeChild(div.children[i]);
+        }
+
+        const maxShip = getMaxShip(stats);
+        div.style.display = 'grid';
+        div.style.gridTemplateColumns = 'repeat(' + (maxShip + 1) + ', ' + blockSize + ')';
+        div.style.gridTemplateRows = 'repeat(' + Object.keys(stats).length + ', ' + blockSize + ')';
+        div.style.gap = '2px';
+
+        for (let i = 0; i < 10; i++) {
+            if (typeof stats[i] !== 'undefined') {
+                const ship = document.createElement('div');
+                ship.className = shipClass;
+                ship.style.gridColumnStart = '1';
+                ship.style.gridColumnEnd = '' + (i + 1);
+                ship.style.gridRow = '' + i;
+                div.appendChild(ship);
+
+                const count = document.createElement('div');
+                count.style.gridColumn = '' + (maxShip + 1);
+                count.style.gridRow = '' + i;
+                count.style.display = 'flex';
+                count.style.justifyContent = 'space-around';
+                count.style.alignItems = 'center';
+                count.innerText = '' + stats[i];
+                div.appendChild(count);
+            }
+        }
+    }
+
+    function getMaxShip(stats) {
+        let max = 1;
+        Object.keys(stats).forEach(k => {
+            if (k > max) {
+                max = parseInt(k);
+            }
+        });
+        return max;
+    }
+
+    function fire(x, y) {
+        const msg = myFieldBlocks.getLetter(x + 1).toUpperCase() + ':' + (y + 1);
+        sendCommand('CHAT_MESSAGE', { message: msg })
+        sendCommand('FIRE', { x: x, y: y, playerName: whoami() });
+    }
+
+    let intervalId;
+    // Это я тоже скомуниздил со стековерфлов
+    function startTimer(duration) {
+        const display = document.getElementById('countdown');
+        let timer = duration, minutes, seconds;
+        return setInterval(function () {
+            minutes = parseInt(timer / 60, 10);
+            seconds = parseInt(timer % 60, 10);
+
+            minutes = minutes < 10 ? "0" + minutes : minutes;
+            seconds = seconds < 10 ? "0" + seconds : seconds;
+
+            display.textContent = minutes + ":" + seconds;
+
+            if(timer === 5) {
+                sounds.playIDontUnderstandSir();
+            }
+
+            if (--timer < 0) {
+                timer = 0;
+                clearInterval(intervalId);
+                // Чтобы игра закончилась делаем выстрел. Таймер все равно вышел, остальное сделает алгоритм%)
+                sendCommand('FIRE', { x: 0, y: 0, playerName: whoami() });
+            }
+        }, 1000);
+    }
+
+    let tooLongWaiting;
+    function startWaitingTimer(duration) {
+        let timer = duration, minutes, seconds;
+        return setInterval(function () {
+            minutes = parseInt(timer / 60, 10);
+            seconds = parseInt(timer % 60, 10);
+
+            minutes = minutes < 10 ? "0" + minutes : minutes;
+            seconds = seconds < 10 ? "0" + seconds : seconds;
+
+            if (--timer < 0) {
+                timer = 0;
+                clearInterval(tooLongWaiting);
+                failWithError("Время ожидания второго игрока истекло...")
+            }
+        }, 1000);
+    }
+
+    function fireResult(attacker, opponent, x, y, result, matrix, stats, duration) {
+        if (duration) {
+            intervalId = startTimer(duration);
+        }
+
+        if (attacker === whoami()) {
+            enemyFieldBlocks = new Field(myShips.length, '33px', 'en');
+            enemyFieldBlocks.drawField(document.getElementById('enemyField'));
+            enemyFieldBlocks.drawBattlefield(matrix);
+            drawStats(document.getElementById('enemyStats'), stats, 'enemyShip');
+            switch (result) {
+                case 'MISSED':
+                    sounds.playRandomBulk();
+                    chatMessage(opponent, 'Мимо!');
+                    chatMessage('', 'ХОД ПЕРЕХОДИТ К ' + opponent);
+                    currentTurn = opponent;
+                    setTurn('Ход: ' + currentTurn);
+                    myFieldBlocks.setInactive(false);
+                    enemyFieldBlocks.setInactive(true);
+                    break;
+                case 'WOUNDED':
+                    sounds.playRandomBang();
+                    chatMessage(opponent, 'Ранил');
+                    chatMessage('', attacker + ' продолжает');
+                    break;
+                case 'KILLED':
+                    sounds.playRandomKill();
+                    chatMessage(opponent, 'Убил');
+                    chatMessage('', attacker + ' продолжает');
+                    break;
+                case 'ALL_KILLED':
+                    chatMessage(opponent, 'Убил');
+                    break;
+            }
+        } else {
+            myFieldBlocks = new Field(myShips.length, '33px', 'my', false);
+            myFieldBlocks.drawField(document.getElementById('myField'));
+            myFieldBlocks.drawShips(myShips);
+            myFieldBlocks.layoutBattlefield(matrix);
+            drawStats(document.getElementById('myStats'), stats, 'ship');
+            switch (result) {
+                case 'MISSED':
+                    sounds.playRandomBulk();
+                    chatMessage(opponent, 'Мимо!');
+                    chatMessage('', 'ХОД ПЕРЕХОДИТ К ' + opponent);
+                    currentTurn = opponent;
+                    setTurn('Ход: ' + currentTurn);
+                    myFieldBlocks.setInactive(true);
+                    enemyFieldBlocks.setInactive(false);
+                    break;
+                case 'WOUNDED':
+                    sounds.playRandomBang();
+                    chatMessage(opponent, 'Ранил');
+                    chatMessage('', attacker + ' продолжает');
+                    break;
+                case 'KILLED':
+                    sounds.playRandomKill();
+                    chatMessage(opponent, 'Убил');
+                    chatMessage('', attacker + ' продолжает');
+                    break;
+                case 'ALL_KILLED':
+                    chatMessage(opponent, 'Убил');
+                    break;
+            }
+        }
+    }
+
+    let socket;
+    window.onload = function () {
+        myFieldBlocks.drawField(document.getElementById('myField'));
+        myFieldBlocks.drawShips(myShips);
+        enemyFieldBlocks.drawField(document.getElementById('enemyField'));
+
+        let url = 'ws://' + location.host + '/game/fbc62953-f46d-48d9-9092-90df5b1dfba1';
+        url = url + '?field=[[1,0,2,0,1],[0,0,2,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,3,3,3,0]]&playerName=' + whoami();
+
+        socket = new WebSocket(url);
+
+        startWaitingTimer(1800);
+        socket.onmessage = function (m) {
+            const cmd = JSON.parse(m.data);
+
+            switch (cmd.type) {
+                case 'ERROR':
+                    failWithError(cmd.error);
+                    break
+                case 'PLAYER_JOINED':
+                    playerJoined(cmd.playerName, cmd.aliveShips);
+                    break;
+                case 'FIRE_RESULT':
+                    fireResult(cmd.attacker, cmd.opponent, cmd.x, cmd.y, cmd.result, cmd.matrix, cmd.aliveShips, cmd.gameDuration);
+
+                    break;
+                case 'START_GAME':
+                    gameStarted(cmd.turn, cmd.player1, cmd.player2);
+                    break;
+                case 'GAME_FINISHED':
+                    if (!cmd.winner) {
+                        if (cmd.player1.name === whoami()) {
+                            gameFinished(cmd.player2.name, cmd.player2.field, cmd.player2.matrix);
+                        } else {
+                            gameFinished(cmd.player1.name, cmd.player1.field, cmd.player1.matrix);
+                        }
+                        break;
+                    }
+
+                    if (cmd.winner === cmd.player1.name) {
+                        gameFinished(cmd.player2.name, cmd.player1.field, cmd.player1.matrix);
+                    } else {
+                        gameFinished(cmd.player1.name, cmd.player2.field, cmd.player2.matrix);
+                    }
+                    break;
+                case 'CHAT_MESSAGE':
+                    chatMessage(cmd.playerName, cmd.message + '\n');
+                    break;
+                case 'PLAYER_LEAVED':
+                    if (!isGameFinished) {
+                        playerLeaved(cmd.playerName);
+                    }
+                    break;
+                case 'VIEWER_JOINED':
+                    chatMessage(cmd.viewerName, 'Присоединился посмотреть');
+                    break;
+            }
+        };
+
+        socket.onclose = function () {
+            if (!isGameFinished) {
+                failWithError();
+            }
+        }
+    };
+
+    function failWithError(error = 'Возникли непредвиденные технические чоколадки') {
+        document.removeEventListener('click', clickListener);
+        document.getElementById('gameWrapper').style.filter = 'grayscale(1)';
+        document.getElementById('errModal').style.visibility = 'visible';
+        document.getElementById('errorText').innerText = error;
+    }
+
+    document.addEventListener('keypress', function (e) {
+        if (e.code === 'Enter') {
+            document.getElementById('btnSend').click();
+        }
+    });
+</script>
+<body>
+<div id="lobbyWrapper">
+    <div id="headerWrapper">
+    </div>
+    <div id="leftWrapper"></div>
+    <div id="centerWrapper">
+        <div id="gameWrapper">
+            <div id="title">
+                <span id="titleSpan" class="bigTitle"><span class="orange">О</span>жидание игрока</span>
+                <span id="titleSpanAdditional" class="bigTitle"></span>
+            </div>
+            <div id="turn">
+                <span id="turnSpan" class="midTitle"></span>
+            </div>
+            <div id="myFieldTitle">
+                <span id="myTitleSpan" class="midTitle">PavelPirato</span>
+            </div>
+            <div id="myField"></div>
+
+            <div id="timer">
+                <span class="midTitle" style="padding-bottom: 15px">До конца игры:</span>
+                <span id="countdown" class="bigTitle orange"><span class="orange">00:00</span></span>
+            </div>
+            <div id="enemyFieldTitle">
+                <span id="enemyTitleSpan" class="midTitle"></span>
+            </div>
+            <div id="enemyField"></div>
+
+            <div id="myStatsTitle">
+                <span id="myStatsTitleSpan" class="midTitle"></span>
+            </div>
+            <div id="enemyStatsTitle">
+                <span id="enemyStatsTitleSpan" class="midTitle"></span>
+            </div>
+
+            <div id="myStatsWrapper">
+                <div id="myStats"></div>
+            </div>
+            <div id="enemyStatsWrapper">
+                <div id="enemyStats"></div>
+            </div>
+
+            <div id="bottomButtons">
+                <button id="leave" class="standardBtn" onclick="leaveGame()">Вернуться к выбору игры</button>
+            </div>
+
+            <div id="chat">
+                <textarea id="chatLog" cols="120" rows="20" readonly style="font-size: 16px; font-weight: bolder;"></textarea>
+            </div>
+            <div id="chatBottom" style="visibility: hidden;">
+                <input type="text" id="chatInput">
+                <div id="btnSend" class="btnChat" onclick="sendToChat()"></div>
+            </div>
+        </div>
+    </div>
+    <div id="rightWrapper"></div>
+    <div id="bottomWrapper">
+        <img src="/img/lighthouse.png">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/ship.png">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/shark.png">
+    </div>
+</div>
+
+<div id="errModal" class="modal-window" style="position: relative">
+    <span id="errorText" style="font-size: xx-large;"></span>
+    <button type="button" class="standardBtn" onclick="leaveGame()">Вернуться в лобби</button>
+</div>
+</body>
+</html>

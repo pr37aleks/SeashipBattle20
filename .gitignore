@@ -40,3 +40,6 @@ build/
 
 ### Allure ###
 /allure-report/*
+
+### Sample test ###
+/src/test/java/tests/TestTests.java

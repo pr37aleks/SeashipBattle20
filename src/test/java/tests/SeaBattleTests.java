@@ -86,7 +86,7 @@ public class SeaBattleTests extends TestConfig {
                 testCase.setName("TC-12: Досрочный выход игрока -> победа соперника"));
 
         // Шаг 1: Игрок 1 авторизуется и создаёт игру
-        String gameId = player1CreatesGame();
+        String gameId = player1CreatesGame(true);
 
         // Шаг 2: Игрок 2 авторизуется, видит игру в списке и присоединяется
         player2JoinsGame(gameId);
@@ -109,9 +109,9 @@ public class SeaBattleTests extends TestConfig {
     }
 
     @Step("Игрок 1 создаёт игру")
-    private String player1CreatesGame() throws InterruptedException {
+    private String player1CreatesGame(Boolean autoPlaceShips) throws InterruptedException {
         Allure.addAttachment("Расстановка кораблей игрока 1",
-                new Gson().toJson(player1FieldMatrix));
+                new Gson().toJson(player1FieldMatrix)); // Подготовим шаблон для расстановки кораблей вручную
 
         WebDriverRunner.setWebDriver(driver1);
 
@@ -119,11 +119,25 @@ public class SeaBattleTests extends TestConfig {
         lobbyPage1 = loginPage1.open()
                 .login(PLAYER1, PASSWORD);
 
-        // Выбор поля "Неизведанные глубины", "Прибрежные воды" - не работает авто-расстановка кораблей
-        lobbyPage1.waitForField()
-                .selectGameConfig("Неизведанные глубины")
-                .autoPlaceShips()
-                .waitForCreateButtonEnabled();
+        lobbyPage1.waitForField();
+
+        if (autoPlaceShips) {
+            // Выбор поля "Неизведанные глубины", "Прибрежные воды" - не работает авто-расстановка кораблей
+            lobbyPage1.selectGameConfig("Неизведанные глубины")
+                    .autoPlaceShips();
+        } else {
+            lobbyPage1.selectGameConfig("Прибрежные воды");
+
+            // соберем координаты вертикальных и горизонтальных кораблей
+            int[][][] ships = lobbyPage1.findShipsCoordinates(player1FieldMatrix);
+
+            // Расставим корабли на поле
+            for (int[][] ship : ships) {
+                lobbyPage1.placeShip(ship, driver1);
+            }
+        }
+
+        lobbyPage1.waitForCreateButtonEnabled();
 
         // Создание игры
         String gameId = lobbyPage1.createGame();
@@ -166,7 +180,7 @@ public class SeaBattleTests extends TestConfig {
 
         // Выполняем автоматическую расстановку кораблей
         joinGamePage.waitForField()
-                .autoPlaceShips();
+                .autoPlaceShips();  // при присоединении к игре вторым игроком, авто расстановка работает всегда
 
         Allure.addAttachment("Расстановка", "Игрок " + PLAYER2 + " расставил корабли");
 
@@ -233,7 +247,7 @@ public class SeaBattleTests extends TestConfig {
                 testCase.setName("TC-16: Сквозной сценарий игры от входа до первого хода"));
 
         // Игрок 1 создаёт игру
-        String gameId = player1CreatesGame();
+        String gameId = player1CreatesGame(false);
 
         // Игрок 2 присоединяется
         player2JoinsGame(gameId);

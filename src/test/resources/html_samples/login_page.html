@@ -1,0 +1,303 @@
+<!--
+    "Начиналось все весело, а закончилось не очень"
+    Распечатаю наверно себе листик с этой фразой, и повешу радом с монитором.
+    Ну а че, настройки все пришлось убрать, конфиги подсократить.
+    Сеньор, миддл этот... чем им не понравилась малипуська и стандарчелло... ну не знаю.
+    Мне теперь не нравится этот морской бой...
+
+    Кто сюда заглянет, знайте: тут много гонокодищща. И если вы найдёте какой-то баг,
+    который крашит игру, то сообщите плиз в телегу @iisador.
+    Малинка и так на ладан дышит, а если во время нагрузки дочь начнет сейлор мун смотреть, то вообще помрёт.
+
+    Кароче оказывается игра быдет использоваться только для определения следующего места проведения крабра
+    Поэтому я дал волю своему внутреннему демону говнокода (_._)
+-->
+
+<!-- UPD
+Впервые я дерзнул пойти против Закона Кованных Рунами, что хранят чертоги Одина-кодировщика.
+Сам я, подобно Локи, впустил гниль в Иггдрасиль — намеренно посеял змеев в ветвях Мидгарда-репозитория.
+Теперь не знаю, сыщется ли тропа назад через Биврёст, когда мои руки запомнили вкус лжи.
+Примут ли меня в пиршественном зале Вальхаллы, где каждый коммит — это сага, а каждый баг — предательство?
+Или изгонят меня в Нифльхейм, во тьму среди неотлаженных логов, где плачут по убитым дедлайнам?
+Трепещу: не падут ли врата Утгарда предо мной навек, ибо дрожжи хаоса уже бродят в девяти мирах, а я — их скальд, проклятый и изгнанный.
+-->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <link href="/fonts/fonts.css" rel="stylesheet">
+    <link href="/css/common.css" rel="stylesheet">
+    <link href="/css/hello.css" rel="stylesheet">
+    <script src="/js/common.js"></script>
+    <script src="/js/aud.js"></script>
+
+    <title>Сиашип баттле</title>
+</head>
+<body>
+<script>
+    const sounds = new Sounds();
+
+    function validate(username, password) {
+        if (!username || /^\s*$/.test(username)) {
+            printError('Логин некорректный');
+            return false;
+        }
+
+        if (username.length > 50) {
+            printError('Слишком длинный логин');
+            return false;
+        }
+
+        if (!password || /^\s*$/.test(password)) {
+            printError('Некорректный логин');
+            return false;
+        }
+
+        if (password.length > 150) {
+            printError('Слишком длинный пароль');
+            return false;
+        }
+
+        return true;
+    }
+
+    function login() {
+        let username = document.getElementById("username").value;
+        let password = document.getElementById("password").value;
+
+        if (validate(username, password)) {
+            const formData = new URLSearchParams();
+            formData.append("j_username", username);
+            formData.append("j_password", password);
+
+            fetch("j_security_check", {
+                method: "POST",
+                body: formData,
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded",
+                },
+            }).then((response) => {
+                if (response.status === 200) {
+                    window.location.replace("/lobby");
+                } else {
+                    printError('Ошибка в логине или пароле');
+                }
+            }).catch((error) => {
+                printError('Хмм... что-то пошло не так: ' + error);
+            });
+        }
+    }
+
+    function printError(str) {
+        const eWrapper = document.getElementById('errorWrapper');
+        if (eWrapper.children.length > 0) {
+            eWrapper.removeChild(eWrapper.children[0]);
+        }
+        const div = document.createElement('div');
+        div.className = 'loginError';
+        div.innerText = str;
+        eWrapper.appendChild(div);
+    }
+
+    document.addEventListener('keypress', function (e) {
+        if (e.code === 'Enter') {
+            document.getElementById('loginBtn').click();
+        }
+    });
+
+    function addRowToTable(tableId, top, gameId, createTime, gameType, players) {
+        const tbodyRef = document.getElementById(tableId).getElementsByTagName('tbody')[0];
+        const newRow = tbodyRef.insertRow(top ? 0 : -1);
+        newRow.id = gameId;
+        fillRow(newRow, gameId, createTime, gameType, players);
+    }
+
+    function fillRow(row, gameId, createTime, gameType, players) {
+        const timeCell = row.insertCell();
+        timeCell.appendChild(document.createTextNode(createTime));
+        row.appendChild(timeCell);
+
+        const typeCell = row.insertCell();
+        typeCell.appendChild(document.createTextNode(gameType));
+        row.appendChild(typeCell);
+
+        const playersCell = row.insertCell();
+        playersCell.appendChild(document.createTextNode(players));
+        row.appendChild(playersCell);
+
+        const watchCell = row.insertCell();
+        watchCell.style.textAlign = '-webkit-center';
+        const watchDiv = document.createElement('div');
+        watchDiv.className = 'btnView';
+        watchDiv.onclick = function () {
+            window.location.replace('/games/' + gameId + '/view');
+        };
+        watchCell.appendChild(watchDiv);
+        row.appendChild(watchCell);
+    }
+
+    function modifyRow(gameId, createTime, gameType, players) {
+        const row = document.getElementById(gameId);
+        while (row.firstChild) {
+            row.removeChild(row.lastChild);
+        }
+        fillRow(row, gameId, createTime, gameType, players);
+    }
+
+    function removeRow(gameId) {
+        const e = document.getElementById(gameId)
+        if (e) {
+            e.parentElement.removeChild(e);
+        }
+    }
+
+    function clearTable(tableId) {
+        const tbodyRef = document.getElementById(tableId).getElementsByTagName('tbody')[0];
+        const new_tbody = document.createElement('tbody');
+        tbodyRef.parentNode.replaceChild(new_tbody, tbodyRef);
+    }
+
+    function connect() {
+        let socket = new WebSocket("ws://" + location.host + "/lobby/games");
+        socket.onmessage = function (m) {
+            const cmd = JSON.parse(m.data);
+
+            if (Array.isArray(cmd)) {
+                // Я буду удалять сейчас все игры!
+                clearTable('gamesTable');
+
+                // Я буду устанавливать сейчас все игры!
+                for (let i = 0; i < cmd.length; i++) {
+                    if (cmd[i].status === 'PLAYING') {
+                        modifyRow(cmd[i].id, cmd[i].createTime, cmd[i].configName, cmd[i].players, cmd[i].status);
+                    }
+                    if (cmd[i].status === 'WAITING') {
+                        addRowToTable('gamesTable', true, cmd[i].id, cmd[i].createTime, cmd[i].configName, cmd[i].players, cmd[i].status)
+                    }
+                }
+            }
+
+            if (cmd.type === 'GAME_CHANGED') {
+                if (cmd.status === 'PLAYING') {
+                    modifyRow(cmd.id, cmd.createTime, cmd.configName, cmd.players, cmd.status);
+                }
+                if (cmd.status === 'FINISHED' || cmd.status === 'FAILED') {
+                    removeRow(cmd.id);
+                }
+                if (cmd.status === 'WAITING') {
+                    addRowToTable('gamesTable', true, cmd.id, cmd.createTime, cmd.configName, cmd.players, cmd.status)
+                }
+            }
+        };
+
+        socket.onerror = function () {
+            socket.close();
+        };
+
+        socket.onclose = function () {
+            setTimeout(function () {
+                connect();
+            }, 2000);
+        };
+    }
+
+    function showHelp(e) {
+        document.getElementById('helloWrapper').style.filter = 'grayscale(1)';
+        document.getElementById(e).style.display = 'flex';
+        document.getElementById(e).style.visibility = 'visible';
+    }
+
+    function hideHelp(e) {
+        document.getElementById('helloWrapper').style.filter = 'grayscale(0)';
+        document.getElementById(e).style.display = 'none';
+        document.getElementById(e).style.visibility = 'hidden';
+    }
+
+    window.onload = function () {
+        connect();
+        sounds.playRegattaParticipants();
+    };
+</script>
+<div id="helloWrapper">
+    <div id="headerWrapper">
+        <span style="font-family: Renju;font-size: 96pt; margin-bottom: 50px; margin-top: 64px;">МОРСКОЙ БОЙ <span class="orange">2.0</span></span>
+        <span style="font-family: Aerodynamic;font-size: xxx-large; margin-bottom: 50px;">«ТЕСТИРОВЩИКИ <span class="orange">VS</span> БАГИ»</span>
+    </div>
+    <div id="titleWrapper">
+        <span class="bigTitle"><span class="orange">Д</span>обро пожаловать в морской бой!</span>
+    </div>
+    <div id="errorWrapper" class="errorText"></div>
+    <div id="loginWrapper">
+        <input type="text" placeholder="Логин" id="username" name="j_username" required>
+    </div>
+    <div id="passwordWrapper">
+        <input type="password" placeholder="Пароль" id="password" name="j_password" required>
+    </div>
+    <div id="btnWrapper">
+        <button id="loginBtn" type="button" class="standardBtn" onclick="login()">Попутного ветра!</button>
+    </div>
+    <div id="bottomWrapper">
+        <span class="midTitle"><span class="orange">Т</span>екущие игры</span>
+        <table id="gamesTable">
+            <thead>
+            <tr>
+                <th>Создана</th>
+                <th>Тип</th>
+                <th>Игроки</th>
+                <th>Посмотреть</th>
+            </tr>
+            </thead>
+            <tbody>
+            </tbody>
+        </table>
+        <span style="font-size: medium;display: flex;justify-content: center;">Если не знакомы с правилами игры, почитайте <span
+                    style="font-style: italic;text-decoration: underline; cursor: pointer" onclick="showHelp('helpModal')"><span class="orange">справку</span>.</span></span>
+    </div>
+    <div id="bottomBottomWrapper">
+        <img src="/img/lighthouse.png">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/ship.png">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/shark.png">
+    </div>
+</div>
+<div id="helpModal" class="modal-window" style="line-height: normal;font-size: 14px;position: absolute;/* width: 2493px; *//* height: 1000px; */top: 8px;/* left: 0px; */display: flex;">
+    <div id="help">
+        <span class="bigTitle"><span class="orange">П</span>равила игры</span>
+        <div>
+            <ol>
+                <li>Выбираем предустановленные настройки:</li>
+                <ul>
+                    <li>Прибрежные воды – поле 5*5, корабли не касаются друг друга, даже углами. Время на игру - 5 минут. Флот: 2 однопалубника, 1 двухпалубник, 1 трёхпалубник</li>
+                    <li>Неизведанные глубины - поле 10х10, корабли не касаются друг друга, даже углами. Время на игру - 10 минут. Флот: 1 четырёхпалубник, 1 трёхпалубник, 2 двухпалубника, 4 однопалубника</li>
+                </ul>
+                <li>Расставляем корабли:</li>
+                <ul>
+                    <li>самостоятельная расстановка - для этого достаточно нажать на поле и протащить курсор на нужное число палуб.
+                        Если выбранное место удовлетворяет правилам игры, корабль сразу отобразится.
+                        Обратите внимание, в мобильной версии ручная расстановка кораблей не работает</li>
+                    <li>расстановка в случайном порядке - для этого достаточно нажать кнопку <img class="btnRandom">, и на поле сразу появится флот.
+                        Если алгоритм не расставил корабли, кнопку следует нажать ещё раз</li>
+                    <li>очистка поля осуществляется кнопкой <img class="btnReset"></li>
+                    <img src="/img/placeExample.gif">
+                </ul>
+                <li>После расстановки кораблей кнопка «На абордаж!» становится активной, она и создаёт новую игру</li>
+                <li>После создания игра появится в списке текущих игр (таблица «Текущие игры» под настройками), и любой игрок сможет присоединиться к ней</li>
+                <li>Для присоединения к игре надо нажать кнопку <img class="btnJoin">, расставить корабли в соответствии с настройками игры и
+                    также нажать кнопку «На абордаж!»</li>
+                <li>Присоединиться к игре в качестве наблюдателя можно по кнопке <img class="btnView"></li>
+                <li>Вначале игра находится в режиме ожидания соперника. После присоединения соперника заголовок сменится, и под ним будет указано имя атакующего</li>
+                <li>Таймер запускается как только будет сделан первый ход</li>
+                <img src="/img/waitingExample.gif">
+                <li>После окончания игры проигравшему сопернику будет показана расстановка кораблей противника</li>
+                <li>При выходе игрока из игры победа автоматически присваивается его противнику</li>
+                <li>Если время игры вышло, побеждает игрок с наибольшим количеством попаданий</li>
+            </ol>
+        </div>
+        <button id="toLobby" class="standardBtn" onclick="hideHelp('helpModal')">скрыть справку</button>
+    </div>
+</div>
+</body>
+</html>

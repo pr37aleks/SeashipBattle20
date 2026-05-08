@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <link href="/fonts/fonts.css" rel="stylesheet">
+    <link href="/css/common.css" rel="stylesheet">
+    <link href="/css/game.css" rel="stylesheet">
+    <link href="/css/field.css" rel="stylesheet">
+    <link href="/css/lobby.css" rel="stylesheet">
+    <script src="/js/common.js"></script>
+    <script src="/js/field.js"></script>
+    <script src="/js/game.js"></script>
+    <script src="/js/aud.js"></script>
+
+    <title>Сиашип баттле</title>
+</head>
+<body>
+<script>
+    const sounds = new Sounds();
+    let playerMatrix;
+    let playerField;
+
+    function joinGame() {
+        window.location.replace('/games/dcbf227e-e505-4e6a-86de-50ae1bb56102?field=' + JSON.stringify(playerMatrix.getMatrix()));
+    }
+
+    function resetGame() {
+        const bordersAllowed = document.getElementById('bordersAllowed');
+        const cornersAllowed = document.getElementById('cornersAllowed');
+        const fieldSize = document.getElementById('fieldSize');
+        const ships = document.getElementById('ships');
+
+        playerMatrix = new Matrix(parseInt(fieldSize.value), ships.value, new PositionConfig(bordersAllowed.checked, cornersAllowed.checked));
+        playerField = new Field(parseInt(fieldSize.value), '33px');
+        playerField.drawField(document.getElementById('battlefieldWrapper'));
+
+        document.getElementById('btnJoin').disabled = true;
+        document.getElementById('btnJoin').innerText = 'Расставьте корабли';
+    }
+
+    // Ваще в тупую расстанавливаем.
+    // Прям как оценки требований делаем кароче.
+    function randomFill() {
+        sounds.playItsGettingBoring();
+        resetGame();
+        const sortedDeckCount = Array.from(playerMatrix.getShipConfig().keys()).sort().reverse();
+
+        let resetCount = 1989;
+        while(!playerMatrix.isFull() || resetCount < 0) {
+            resetGame();
+            resetCount = resetCount - 1;
+
+            for (let deckCount of sortedDeckCount) {
+                if(!playerMatrix.hasFreeCells(deckCount)) {
+                    break;
+                }
+
+                for (let i = 0; i < playerMatrix.getShipConfig().get(deckCount); i++) {
+                    let placed = false;
+                    let retryCount = 42; // Ага ага, это магия!!!
+                    while (!placed && retryCount > 0) {
+                        const direction = random(2) ? 'horizontal' : 'vertical';
+                        const x = random(playerMatrix.getSize());
+                        const y = random(playerMatrix.getSize());
+                        if (playerMatrix.canPlaceShip(deckCount, x, y, direction)) {
+                            playerMatrix.placeShip(deckCount, x, y, direction);
+                            playerField.drawShip(deckCount, x, y, direction);
+                            placed = true;
+                        }
+                        retryCount--;
+                    }
+                }
+            }
+
+            if (playerMatrix.isFull()) {
+                document.getElementById('btnJoin').disabled = false;
+                document.getElementById('btnJoin').innerText = 'На абордаж!';
+                return;
+            }
+        }
+    }
+
+    let markedBlocks = [];
+    let drawingShip = 0;
+    document.addEventListener('mousedown', function (e) {
+        if (playerField.isEmptyFieldBlock(e.target)) {
+            const block = playerField.getBlock(e.target);
+            markedBlocks.push(block);
+            block.mark()
+            drawingShip = 1;
+        }
+    }, false);
+
+    document.addEventListener("mouseover", function (e) {
+        if (drawingShip && playerField.isEmptyFieldBlock(e.target)) {
+            const block = playerField.getBlock(e.target);
+            if (!markedBlocks.includes(block)) {
+                markedBlocks.push(block);
+                block.mark();
+            }
+        }
+    });
+
+    document.addEventListener('mouseup', function (e) {
+        if (drawingShip && playerField.isEmptyFieldBlock(e.target)) {
+            const startBlock = markedBlocks[0];
+            const endBlock = playerField.getBlock(e.target);
+            if (!endBlock.isOneRow(startBlock) && !endBlock.isOneColumn(startBlock)) {
+                for (const block of markedBlocks) {
+                    block.restore();
+                }
+                markedBlocks = [];
+                return;
+            }
+
+            const deckCount = endBlock.getLength(startBlock);
+            const direction = endBlock.isOneRow(startBlock) ? 'horizontal' : 'vertical';
+            const computedStartBlock = endBlock.getStartBlock(startBlock);
+            if (playerMatrix.canPlaceShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)) {
+                playerMatrix.placeShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction);
+                playerField.drawShip(deckCount, computedStartBlock.getX(), computedStartBlock.getY(), direction)
+            } else {
+                sounds.playIDontLikeAnythingAtAll();
+                for (const block of markedBlocks) {
+                    block.restore();
+                }
+            }
+
+            markedBlocks = [];
+        } else {
+            for (const block of markedBlocks) {
+                block.restore();
+            }
+            markedBlocks = [];
+        }
+
+        if (playerMatrix.isFull()) {
+            document.getElementById('btnJoin').disabled = false;
+            document.getElementById('btnJoin').innerText = 'На абордаж!';
+        }
+
+        drawingShip = 0;
+    }, false);
+
+    window.onload = function () {
+        resetGame();
+    };
+</script>
+<div id="lobbyWrapper">
+    <div id="headerWrapper">
+    </div>
+    <div id="leftWrapper"></div>
+    <div id="centerWrapper">
+        <div id="gameWrapper">
+            <div id="title">
+                <span class="bigTitle">Присоединение к игре с <span class="orange">PavelPirato</span></span>
+            </div>
+            <div id="newGameWrapper">
+                <div id="gameConfig">
+                    <div id="gameConfigTitle"><span class="midTitle"><span class="orange">Р</span>асположи свой флот</span></div>
+                    <input type="hidden" id="bordersAllowed" name="bordersAllowed" checked disabled>
+                    <input type="hidden" id="cornersAllowed" name="cornersAllowed" disabled>
+                    <input type="hidden" id="fieldSize" name="fieldSize" value="5" disabled>
+                    <input type="hidden" id="ships" name="ships" value="1x2;2x1;3x1" disabled>
+
+                    <div id="battlefieldLabel"><label>Расстановка кораблей</label></div>
+                    <div id="battlefieldWrapper"></div>
+                    <div id="battlefieldButtons">
+                        <div id="btnReset" class="btnReset" onclick="resetGame()"></div>
+                        <div id="btnFill" class="btnRandom" onclick="randomFill()"></div>
+                    </div>
+                    <div id="configButtons">
+                        <button id="toLobby" class="standardBtn" type="button" onclick="window.location.replace('/lobby/')">Выйти</button>
+                        <button id="btnJoin" class="standardBtn" disabled onmousedown="joinGame()">Расставьте корабли</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="rightWrapper"></div>
+    <div id="bottomWrapper">
+        <img src="/img/lighthouse.png">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/ship.png">
+        <img src="/img/wave2.png" style="width: 141px; height: 46px">
+        <img src="/img/wave1.png" style="width: 76px; height: 32px">
+        <img src="/img/shark.png">
+    </div>
+</div>
+</body>
+</html>
