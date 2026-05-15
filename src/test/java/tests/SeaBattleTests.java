@@ -18,16 +18,8 @@ import static org.assertj.core.api.Assertions.*;
 @Feature("Игровой процесс")
 public class SeaBattleTests extends TestConfig {
 
-    private LoginPage loginPage1;
-    private LoginPage loginPage2;
-    private LobbyPage lobbyPage1;
-    private LobbyPage lobbyPage2;
-    private JoinGamePage joinGamePage;
-    private GamePage gamePage1;
-    private GamePage gamePage2;
-
-    private ChromeDriver driver1;
-    private ChromeDriver driver2;
+    private PlayerSession player1;
+    private PlayerSession player2;
 
     private static final String PLAYER1 = "PavelPirato";
     private static final String PLAYER2 = "PavelPirato2";
@@ -43,23 +35,16 @@ public class SeaBattleTests extends TestConfig {
         options.addArguments("--disable-notifications");
         options.addArguments("--charset=UTF-8");
 
-        driver1 = new ChromeDriver(options);
-        driver2 = new ChromeDriver(options);
-
-        loginPage1 = new LoginPage();
-        loginPage2 = new LoginPage();
+        player1 = new PlayerSession(PLAYER1, new ChromeDriver(options));
+        player2 = new PlayerSession(PLAYER2, new ChromeDriver(options));
 
         loadShipPlacementTemplate();
     }
 
     @AfterEach
     void tearDownTest() {
-        if (driver1 != null) {
-            driver1.quit();
-        }
-        if (driver2 != null) {
-            driver2.quit();
-        }
+        player1.close();
+        player2.close();
     }
 
     private void loadShipPlacementTemplate() {
@@ -101,8 +86,9 @@ public class SeaBattleTests extends TestConfig {
         player1VerifiesVictoryAfterOpponentLeave();
 
         // Шаг 6: Возвращаемся в лобби и проверяем, что игры нет в списке
-        lobbyPage1 = gamePage1.leaveGameGracefully();
-        lobbyPage1.verifyGameNotInList(gameId);
+        player1.switchTo();
+        player1.lobbyPage = player1.gamePage.leaveGameGracefully();
+        player1.lobbyPage.verifyGameNotInList(gameId);
 
         Allure.addAttachment("Результат теста",
                 "Игрок " + PLAYER1 + " одержал победу после выхода игрока " + PLAYER2);
@@ -113,11 +99,12 @@ public class SeaBattleTests extends TestConfig {
         Allure.addAttachment("Расстановка кораблей игрока 1",
                 new Gson().toJson(player1FieldMatrix)); // Подготовим шаблон для расстановки кораблей вручную
 
-        WebDriverRunner.setWebDriver(driver1);
+        player1.switchTo();
 
         // Авторизация игрока 1
-        lobbyPage1 = loginPage1.open()
-                .login(PLAYER1, PASSWORD);
+        LobbyPage lobbyPage1 = player1.loginPage.open()
+                .login(player1.name, PASSWORD);
+        player1.lobbyPage = lobbyPage1;
 
         lobbyPage1.waitForField();
 
@@ -133,7 +120,7 @@ public class SeaBattleTests extends TestConfig {
 
             // Расставим корабли на поле
             for (int[][] ship : ships) {
-                lobbyPage1.placeShip(ship, driver1);
+                lobbyPage1.placeShip(ship, player1.driver);
             }
         }
 
@@ -151,11 +138,12 @@ public class SeaBattleTests extends TestConfig {
 
     @Step("Игрок 2 присоединяется к игре {gameId}")
     private void player2JoinsGame(String gameId) throws InterruptedException {
-        WebDriverRunner.setWebDriver(driver2);
+        player2.switchTo();
 
         // Авторизация игрока 2
-        lobbyPage2 = loginPage2.open()
-                .login(PLAYER2, PASSWORD);
+        LobbyPage lobbyPage2 = player2.loginPage.open()
+                .login(player2.name, PASSWORD);
+        player2.lobbyPage = lobbyPage2;
 
         // Ожидаем появления игры в списке
         Thread.sleep(2000);
@@ -167,7 +155,7 @@ public class SeaBattleTests extends TestConfig {
         Allure.addAttachment("Действие", "Игрок " + PLAYER2 + " нашёл игру " + gameId + " в списке");
 
         // Нажимаем кнопку "Присоединиться"
-        joinGamePage = lobbyPage2.joinGame(gameId);
+        JoinGamePage joinGamePage = lobbyPage2.joinGame(gameId);
 
         // Ожидаем загрузки страницы присоединения
         joinGamePage.waitForPageLoad();
@@ -185,7 +173,7 @@ public class SeaBattleTests extends TestConfig {
         Allure.addAttachment("Расстановка", "Игрок " + PLAYER2 + " расставил корабли");
 
         // Нажимаем кнопку "На абордаж!" для старта игры
-        gamePage2 = joinGamePage.clickJoinAndStartGame();
+        player2.gamePage = joinGamePage.clickJoinAndStartGame();
 
         Thread.sleep(2000);
     }
@@ -193,14 +181,14 @@ public class SeaBattleTests extends TestConfig {
     @Step("Проверка, что игра началась")
     private void verifyGameStarted() {
         // Проверяем у игрока 1
-        WebDriverRunner.setWebDriver(driver1);
-        gamePage1 = new GamePage();
-        gamePage1.verifyGameStarted();
+        player1.switchTo();
+        player1.gamePage = new GamePage();
+        player1.gamePage.verifyGameStarted();
 
         // Проверяем у игрока 2
-        WebDriverRunner.setWebDriver(driver2);
-        gamePage2 = new GamePage();
-        gamePage2.verifyGameStarted();
+        player2.switchTo();
+        player2.gamePage = new GamePage();
+        player2.gamePage.verifyGameStarted();
 
         Allure.addAttachment("Статус игры", "Игра успешно началась у обоих игроков");
     }
@@ -208,12 +196,12 @@ public class SeaBattleTests extends TestConfig {
     @Step("Игрок 2 выходит из игры (досрочно)")
     private void player2LeavesGame() throws InterruptedException {
         // Выходим в главное меню
-        gamePage2.leaveGameGracefully()
+        player2.switchTo();
+        player2.gamePage.leaveGameGracefully()
                 .waitForField();
 
         // Закрываем браузер игрока 2 (эмулируем выход из игры)
-        driver2.quit();
-        driver2 = null;
+        player2.close();
 
         Thread.sleep(3000);
 
@@ -222,14 +210,14 @@ public class SeaBattleTests extends TestConfig {
 
     @Step("Игрок 1 видит победу после выхода соперника")
     private void player1VerifiesVictoryAfterOpponentLeave() {
-        WebDriverRunner.setWebDriver(driver1);
-        gamePage1 = new GamePage();
+        player1.switchTo();
+        player1.gamePage = new GamePage();
 
         // Проверка сообщения о победе для победителя
-        gamePage1.verifyVictoryMessageForWinner();
+        player1.gamePage.verifyVictoryMessageForWinner();
 
         // Получаем и сохраняем текст сообщения о победе для отчёта
-        String victoryText = gamePage1.getVictoryOrDefeatMessageText();
+        String victoryText = player1.gamePage.getVictoryOrDefeatMessageText();
         Allure.addAttachment("Сообщение о победе", victoryText);
 
         Allure.addAttachment("Результат", "Игрок " + PLAYER1 + " одержал победу");
@@ -253,8 +241,9 @@ public class SeaBattleTests extends TestConfig {
         player2JoinsGame(gameId);
 
         // Проверка старта игры у игрока 1
-        WebDriverRunner.setWebDriver(driver1);
-        gamePage1 = new GamePage();
+        player1.switchTo();
+        GamePage gamePage1 = new GamePage();
+        player1.gamePage = gamePage1;
         gamePage1.waitForGameStart();
 
         String currentTurn = gamePage1.getCurrentTurnPlayer();
@@ -276,7 +265,8 @@ public class SeaBattleTests extends TestConfig {
         gamePage1.leaveGameGracefully();
 
         // Проверим, что противник тоже видит события в чате
-        WebDriverRunner.setWebDriver(driver2);
+        player2.switchTo();
+        GamePage gamePage2 = player2.gamePage;
         gamePage2.verifyShot(PLAYER1, "А:1");
         gamePage2.verifyShotResult("");
 
@@ -284,5 +274,29 @@ public class SeaBattleTests extends TestConfig {
         gamePage2.leaveGameGracefully();
 
         Allure.addAttachment("Результат", "Сквозной сценарий успешно выполнен");
+    }
+
+    private static class PlayerSession {
+        private final String name;
+        private ChromeDriver driver;
+        private final LoginPage loginPage = new LoginPage();
+        private LobbyPage lobbyPage;
+        private GamePage gamePage;
+
+        private PlayerSession(String name, ChromeDriver driver) {
+            this.name = name;
+            this.driver = driver;
+        }
+
+        private void switchTo() {
+            WebDriverRunner.setWebDriver(driver);
+        }
+
+        private void close() {
+            if (driver != null) {
+                driver.quit();
+                driver = null;
+            }
+        }
     }
 }

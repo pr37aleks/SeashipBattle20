@@ -7,6 +7,7 @@ import org.openqa.selenium.By;
 
 import static com.codeborne.selenide.Condition.*;
 import static com.codeborne.selenide.Selenide.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 public class GamePage {
 
@@ -111,7 +112,9 @@ public class GamePage {
         String victoryText = victoryOrdefeatMessage.getText();
 
         boolean hasVictoryMessage = victoryText.contains("Поздравляем с победой");
-        assert hasVictoryMessage : "Сообщение о победе не найдено. Текст: " + victoryText;
+        assertThat(hasVictoryMessage)
+                .as("Сообщение о победе не найдено. Текст: %s", victoryText)
+                .isTrue();
 
         return this;
     }
@@ -125,7 +128,9 @@ public class GamePage {
         boolean hasDefeatMessage = defeatText.contains("Поздравляем") ||
                 defeatText.contains("победил");
 
-        assert hasDefeatMessage : "Сообщение о поражении не найдено. Текст: " + defeatText;
+        assertThat(hasDefeatMessage)
+                .as("Сообщение о поражении не найдено. Текст: %s", defeatText)
+                .isTrue();
 
         // Проверяем, что имя победителя упоминается, а имя проигравшего - нет
         victoryOrdefeatMessage.shouldHave(text(winnerName));

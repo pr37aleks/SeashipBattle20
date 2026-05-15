@@ -7,11 +7,13 @@ import org.openqa.selenium.By;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.interactions.Actions;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
 import static com.codeborne.selenide.Condition.*;
 import static com.codeborne.selenide.Selenide.*;
+import static com.codeborne.selenide.WebDriverConditions.urlContaining;
 
 public class LobbyPage {
 
@@ -30,6 +32,7 @@ public class LobbyPage {
 
     // Селектор для ячеек поля
     private static final String CELL_SELECTOR = "bla|b_%d_%d";
+    private static final String GAME_URL_PATH = "/games/";
 
     @Step("Ожидать появления игрового поля")
     public LobbyPage waitForField() {
@@ -78,9 +81,15 @@ public class LobbyPage {
     @Step("Создать новую игру")
     public String createGame() {
         createGameButton.shouldBe(enabled).click();
-        sleep(2000);
+        webdriver().shouldHave(urlContaining(GAME_URL_PATH));
         String currentUrl = webdriver().driver().url();
-        return currentUrl.substring(currentUrl.lastIndexOf("/") + 1);
+        return extractGameIdFromUrl(currentUrl);
+    }
+
+    private String extractGameIdFromUrl(String currentUrl) {
+        String path = URI.create(currentUrl).getPath();
+        String normalizedPath = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        return normalizedPath.substring(normalizedPath.lastIndexOf("/") + 1);
     }
 
     @Step("Проверить, что кнопка создания игры неактивна")
